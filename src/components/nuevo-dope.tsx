@@ -63,7 +63,7 @@ const [fecha, setFecha] = useState(today)
 const [peso, setPeso] = useState("")
 const [concentracionCelulosa, setConcentracionCelulosa] = useState("")
 const [concentracionMedida, setConcentracionMedida] = useState("")
-const [estado, setEstado] = useState("sin-moler")
+const [estado] = useState("sin-moler")
 
 const [nmmos, setNmmos] = useState<NMMO[]>([])
 const [celulosas, setCelulosas] = useState<Celulosa[]>([])

@@ -43,10 +43,7 @@ export function Mantenimiento({ modoAdmin }: MantenimientoProps) {  const [equip
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
 const [equipoEditando, setEquipoEditando] = useState<Equipo | null>(null)
-const [mantenimientoEditando, setMantenimientoEditando] =
-  useState<MantenimientoRegistro | null>(null)
-const [fotoActual, setFotoActual] = useState<string | null>(null)
-const [manualActual, setManualActual] = useState<string | null>(null)
+
 const [quitarFoto, setQuitarFoto] = useState(false)
 const [quitarManual, setQuitarManual] = useState(false)
 

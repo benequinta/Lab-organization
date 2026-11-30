@@ -7,7 +7,6 @@ import {
   FlaskConical,
   Package,
   Search,
-  Snowflake,
   Wrench,
 } from "lucide-react"
 

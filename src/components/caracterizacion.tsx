@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import {
-  Beaker,
+  Microscope,
   Plus,
   RefreshCw,
   Trash2,
@@ -751,7 +751,7 @@ if (archivosError) throw archivosError
       <div className="flex items-center justify-between gap-4">
         <div className="flex-1">
           <div className="flex items-center gap-3">
-            <Beaker className="h-7 w-7 shrink-0" />
+            <Microscope className="h-7 w-7 shrink-0" />
             <h1 className="text-3xl font-semibold tracking-tight">Caracterización</h1>
           </div>
           <div className="ml-10">

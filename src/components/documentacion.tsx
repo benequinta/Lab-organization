@@ -8,7 +8,8 @@ import {
   Plus,
   Search,
   Upload,
-  Wrench,
+  Trash2,
+  Waves,
 } from "lucide-react"
 
 import { AccentLine } from "@/components/accent-line"
@@ -72,8 +73,8 @@ const CATEGORIAS: {
   { nombre: "Protocolos", descripcion: "Procedimientos e instrucciones de trabajo.", icono: BookOpen },
   { nombre: "Informes", descripcion: "Informes técnicos, análisis y resultados.", icono: FileText },
   { nombre: "Registros DOPE", descripcion: "PDF asociados a eventos de preparación de DOPE.", icono: FlaskConical },
-  { nombre: "Registros Fibras", descripcion: "PDF asociados a eventos de extrusión de fibras.", icono: ClipboardList },
-  { nombre: "Otros documentos", descripcion: "Documentación general que no encaja en las otras categorías.", icono: Wrench },
+  { nombre: "Registros Fibras", descripcion: "PDF asociados a eventos de extrusión de fibras.", icono: Waves },
+  { nombre: "Otros documentos", descripcion: "Documentación general que no encaja en las otras categorías.", icono: ClipboardList },
 ]
 
 function nombreSeguro(nombre: string) {
@@ -92,8 +93,7 @@ function esPdf(archivo: File) {
   return archivo.type === "application/pdf" || archivo.name.toLowerCase().endsWith(".pdf")
 }
 
-export function Documentacion() {
-  const [categoria, setCategoria] = useState<Categoria | null>(null)
+export function Documentacion({ modoAdmin = false }: { modoAdmin?: boolean }) {  const [categoria, setCategoria] = useState<Categoria | null>(null)
   const [documentos, setDocumentos] = useState<Documento[]>([])
   const [eventos, setEventos] = useState<Evento[]>([])
   const [dopes, setDopes] = useState<Opcion[]>([])
@@ -111,20 +111,36 @@ export function Documentacion() {
   const [eventoSubiendo, setEventoSubiendo] = useState<number | null>(null)
   const [error, setError] = useState("")
   const [mensaje, setMensaje] = useState("")
+  const [eliminando, setEliminando] = useState<string | null>(null)
 
   const cargarOpciones = useCallback(async () => {
     const [dopesRes, fibrasRes, equiposRes] = await Promise.all([
-      supabase.from("DOPE").select("id").order("id", { ascending: false }),
-      supabase.from("Fibras").select("id").order("id", { ascending: false }),
-      supabase.from("Equipo").select('id, "Nombre"').order("Nombre"),
+      supabase
+  .from("DOPE")
+  .select('id, "FechaPreparacion"')
+  .order("id", { ascending: false }),
+
+supabase
+  .from("Fibras")
+  .select('id, "Fecha"')
+  .order("id", { ascending: false }),
+  supabase.from("Equipo").select('id, "Nombre"').order("Nombre"),
     ])
     if (dopesRes.error) throw dopesRes.error
     if (fibrasRes.error) throw fibrasRes.error
     if (equiposRes.error) throw equiposRes.error
 
-    setDopes((dopesRes.data ?? []).map((r) => ({ id: Number(r.id), nombre: `DOPE #${r.id}` })))
-    setFibras((fibrasRes.data ?? []).map((r) => ({ id: Number(r.id), nombre: `Fibra #${r.id}` })))
-    setEquipos((equiposRes.data ?? []).map((r) => ({ id: Number(r.id), nombre: r.Nombre || `Equipo #${r.id}` })))
+    setDopes((dopesRes.data ?? []).map((r) => ({
+  id: Number(r.id),
+  nombre: `DOPE #${r.id} · ${fechaLegible(r.FechaPreparacion)}`,
+})))
+
+setFibras((fibrasRes.data ?? []).map((r) => ({
+  id: Number(r.id),
+  nombre: `Fibra #${r.id} · ${fechaLegible(r.Fecha)}`,
+})))
+
+setEquipos((equiposRes.data ?? []).map((r) => ({ id: Number(r.id), nombre: r.Nombre || `Equipo #${r.id}` })))
   }, [])
 
   const cargarContenido = useCallback(async (tipo: Categoria) => {
@@ -194,8 +210,7 @@ export function Documentacion() {
         pdf: (fila.PDF ?? fila.pdf ?? null) as string | null,
         dope: fila.DOPE == null ? null : Number(fila.DOPE),
         fibra: fila.Fibras == null ? null : Number(fila.Fibras),
-        nombre: `Extrusión #${fila.id}`,
-        raw: fila,
+nombre: `Extrusión #${fila.id} · ${fila.Geometria ?? "Geometría no especificada"}`,        raw: fila,
       }))
 
     setEventos(eventosNormalizados)
@@ -302,7 +317,88 @@ export function Documentacion() {
       setGuardando(false)
     }
   }
+async function eliminarDocumento(doc: Documento) {
+  if (!modoAdmin) return
 
+  if (!window.confirm(`¿Eliminar el documento "${doc.Nombre || `Documento #${doc.id}`}"? Esta acción no se puede deshacer.`)) {
+    return
+  }
+
+  setEliminando(`doc-${doc.id}`)
+  setError("")
+  setMensaje("")
+
+  try {
+    const { data: ruta, error: rpcError } = await supabase.rpc(
+      "eliminar_documentacion_admin",
+      { p_documento_id: doc.id }
+    )
+
+    if (rpcError) throw rpcError
+
+    if (ruta) {
+      const { error: storageError } = await supabase.storage
+        .from(BUCKET)
+        .remove([ruta])
+
+      if (storageError) {
+        throw new Error(`El documento se eliminó de la base de datos, pero no se pudo borrar el PDF: ${storageError.message}`)
+      }
+    }
+
+    setMensaje("Documento eliminado correctamente.")
+    await cargarContenido(categoria!)
+  } catch (e) {
+    setError(e instanceof Error ? e.message : "No se pudo eliminar el documento.")
+  } finally {
+    setEliminando(null)
+  }
+}
+
+async function quitarPdfEvento(evento: Evento) {
+  if (!modoAdmin || !categoria || !evento.pdf) return
+
+  if (!window.confirm(`¿Quitar el PDF de ${evento.nombre}? El registro de laboratorio se conservará.`)) {
+    return
+  }
+
+  setEliminando(`evento-${evento.id}`)
+  setError("")
+  setMensaje("")
+
+  try {
+    const tabla = categoria === "Registros DOPE"
+      ? "PreparacionDOPE"
+      : "ExtrusionFibras"
+
+    const { data: ruta, error: rpcError } = await supabase.rpc(
+      "quitar_pdf_evento_admin",
+      {
+        p_tabla: tabla,
+        p_evento_id: evento.id,
+      }
+    )
+
+    if (rpcError) throw rpcError
+
+    if (ruta) {
+      const { error: storageError } = await supabase.storage
+        .from(BUCKET)
+        .remove([ruta])
+
+      if (storageError) {
+        throw new Error(`Se quitó la referencia al PDF, pero no se pudo borrar el archivo: ${storageError.message}`)
+      }
+    }
+
+    setMensaje("PDF quitado correctamente. El registro de laboratorio se conservó.")
+    await cargarContenido(categoria)
+  } catch (e) {
+    setError(e instanceof Error ? e.message : "No se pudo quitar el PDF.")
+  } finally {
+    setEliminando(null)
+  }
+}
   async function adjuntarPdfEvento(evento: Evento) {
     if (!categoria || !archivo) {
       setError("Seleccioná un archivo PDF.")
@@ -433,13 +529,37 @@ export function Documentacion() {
           <div className="grid gap-4 md:grid-cols-2">
             {eventosFiltrados.map((evento) => (
               <Card key={evento.id}>
-                <CardHeader><CardTitle className="text-base">{evento.nombre}</CardTitle><CardDescription>{fechaLegible(evento.fecha)} · Registro #{evento.id}</CardDescription></CardHeader>
+<CardHeader>
+  <CardTitle className="text-base">{evento.nombre}</CardTitle>
+  <CardDescription>{fechaLegible(evento.fecha)}</CardDescription>
+</CardHeader>
                 <CardContent className="space-y-3">
                   {evento.pdf ? (
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <span className="text-sm text-emerald-700">PDF adjunto</span>
-                      <Button variant="outline" onClick={() => void abrirPdf(evento.pdf!)}><FileText className="mr-2 h-4 w-4" />Abrir PDF</Button>
-                    </div>
+  <span className="text-sm text-emerald-700">PDF adjunto</span>
+
+  <div className="flex gap-2">
+    <Button
+      variant="outline"
+      onClick={() => void abrirPdf(evento.pdf!)}
+    >
+      <FileText className="mr-2 h-4 w-4" />
+      Abrir PDF
+    </Button>
+
+    {modoAdmin && (
+      <Button
+        variant="destructive"
+        size="icon"
+        onClick={() => void quitarPdfEvento(evento)}
+        disabled={eliminando === `evento-${evento.id}`}
+        title="Quitar PDF"
+      >
+        <Trash2 className="h-4 w-4" />
+      </Button>
+    )}
+  </div>
+</div>
                   ) : (
                     <div className="space-y-3">
                       <p className="text-sm text-muted-foreground">Este evento todavía no tiene PDF adjunto.</p>
@@ -465,7 +585,28 @@ export function Documentacion() {
                   {doc.Equipo != null && <span className="rounded-full bg-muted px-2 py-1">Equipo #{equipos.find((e) => e.id === doc.Equipo)?.nombre ?? doc.Equipo}</span>}
                   {doc.DOPE == null && doc.Fibra == null && doc.Equipo == null && <span>Sin relaciones asociadas</span>}
                 </div>
-                <Button variant="outline" className="w-full" onClick={() => void abrirPdf(doc.pdf)}><FileText className="mr-2 h-4 w-4" />Abrir PDF</Button>
+<div className="flex gap-2">
+  <Button
+    variant="outline"
+    className="flex-1"
+    onClick={() => void abrirPdf(doc.pdf)}
+  >
+    <FileText className="mr-2 h-4 w-4" />
+    Abrir PDF
+  </Button>
+
+  {modoAdmin && (
+    <Button
+      variant="destructive"
+      size="icon"
+      onClick={() => void eliminarDocumento(doc)}
+      disabled={eliminando === `doc-${doc.id}`}
+      title="Eliminar documento"
+    >
+      <Trash2 className="h-4 w-4" />
+    </Button>
+  )}
+</div>
               </CardContent>
             </Card>
           ))}

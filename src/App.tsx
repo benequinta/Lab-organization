@@ -12,6 +12,7 @@ import {
   Waves,
   FileText,
   ShieldCheck,
+  Microscope,
 
 } from "lucide-react"
 
@@ -82,7 +83,7 @@ const menuItems = [
   {
     id: "caracterizacion" as Section,
     label: "Caracterización",
-    icon: FlaskConical,
+    icon: Microscope,
   }
 ]
 
@@ -293,8 +294,8 @@ const [datosNuevoDope, setDatosNuevoDope] = useState<DatosNuevoDope | null>(null
   : activeSection === "historial" ? (
   <Historial />
 ) : activeSection === "documentacion" ? (
-  <Documentacion />
-) : activeSection === "caracterizacion" ? (
+<Documentacion modoAdmin={modoAdmin} />)
+ : activeSection === "caracterizacion" ? (
   <Caracterizacion />
 ) : (
   

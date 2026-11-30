@@ -8,4 +8,3 @@ export const supabase = createClient(
   supabasePublishableKey
 )
 
-console.log("URL de Supabase:", supabaseUrl)

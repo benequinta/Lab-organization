@@ -138,7 +138,7 @@ const dopes: Dope[] = (data ?? [])
   .filter((item) => !idsAlmacenados.has(Number(item.id)))
   .map((item) => ({
     id: Number(item.id),
-    peso: Number(item.Peso ?? 0),
+    peso: Number(item.MasaRestante ?? 0),
     estado: item.Estado,
     recuperado: item.Recuperado ?? false,
     origen:
@@ -161,6 +161,7 @@ async function cargarDopesEnHeladera() {
       dope_datos:DOPE (
         id,
         Peso,
+        MasaRestante,
         Estado,
         Recuperado,
         RecuperadoDe

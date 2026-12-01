@@ -5,7 +5,7 @@ export default async function handler(
   res: VercelResponse
 ) {
   try {
-    const modulo = await import("../../server/drive-auth")
+    const modulo = await import("./lib/drive-auth")
 
     return res.status(200).json({
       funcionando: true,

@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node"
 import { google } from "googleapis"
-import { obtenerUsuarioAutenticado } from "../../server/drive-auth"
+import { obtenerUsuarioAutenticado } from "./lib/drive-auth"
 
 const carpetas = [
   {

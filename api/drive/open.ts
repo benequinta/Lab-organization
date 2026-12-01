@@ -2,7 +2,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node"
 import { google } from "googleapis"
 import { pipeline } from "node:stream/promises"
-import { obtenerUsuarioAutenticado } from "../../server/drive-auth"
+import { obtenerUsuarioAutenticado } from "./lib/drive-auth"
 
 const CARPETA_PREPARACION = "1x8VjwT1ddam_behL6TFFf_avNs2SVJll"
 

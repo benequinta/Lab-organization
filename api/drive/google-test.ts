@@ -1,5 +1,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node"
 import { google } from "googleapis"
+import { obtenerUsuarioAutenticado } from "../../server/drive-auth"
+
 
 export default async function handler(
   req: VercelRequest,

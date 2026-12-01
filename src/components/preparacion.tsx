@@ -2,6 +2,10 @@
 import { useEffect, useState } from "react"
 import { supabase } from "@/lib/supabase"
 import {
+  abrirPdfDrive,
+  subirPdfDrive,
+} from "@/lib/drive"
+import {
   Beaker,
   ChevronRight,
   ClipboardList,
@@ -360,18 +364,19 @@ async function eliminarDope(dope: Dope) {
 
     // El registro ya fue eliminado de la base de datos.
     // Si tenía PDF, intentamos eliminar también el archivo.
-    if (pdfEliminado) {
-      const { error: errorPdf } = await supabase.storage
-        .from("preparacion-pdf")
-        .remove([pdfEliminado])
+    if (pdfEliminado && !pdfEliminado.startsWith("drive:")) {
+  const { error: errorPdf } = await supabase.storage
+    .from("preparacion-pdf")
+    .remove([pdfEliminado])
 
-      if (errorPdf) {
-        console.error("No se pudo eliminar el PDF del DOPE:", errorPdf)
-        alert(
-          "El DOPE se eliminó, pero no se pudo eliminar su PDF de Storage."
-        )
-      }
-    }
+  if (errorPdf) {
+    console.error("No se pudo eliminar el PDF del DOPE:", errorPdf)
+
+    alert(
+      "El DOPE se eliminó, pero no se pudo eliminar su PDF de Supabase Storage."
+    )
+  }
+}
 
     setDopes((actuales) =>
       actuales.filter((item) => item.id !== dope.id)
@@ -461,86 +466,97 @@ const [subiendoPdf, setSubiendoPdf] = useState(false)
 async function abrirPdf(dope: Dope) {
   if (!dope.pdf) return
 
-  const { data, error } = await supabase.storage
-    .from("preparacion-pdf")
-    .createSignedUrl(dope.pdf, 60)
+  try {
+    if (dope.pdf.startsWith("drive:")) {
+      const fileId = dope.pdf.slice("drive:".length)
+      await abrirPdfDrive(fileId)
+      return
+    }
 
-  if (error || !data?.signedUrl) {
-    alert(`No se pudo abrir el PDF: ${error?.message ?? "Error desconocido"}`)
+    // Compatibilidad con PDFs antiguos de Supabase Storage
+    const { data, error } = await supabase.storage
+      .from("preparacion-pdf")
+      .createSignedUrl(dope.pdf, 60)
+
+    if (error || !data?.signedUrl) {
+      throw new Error(error?.message ?? "Error desconocido")
+    }
+
+    window.open(data.signedUrl, "_blank", "noopener,noreferrer")
+  } catch (error) {
+    console.error("Error al abrir el PDF:", error)
+
+    alert(
+      `No se pudo abrir el PDF: ${
+        error instanceof Error ? error.message : "Error desconocido"
+      }`
+    )
+  }
+}
+async function guardarPdf(dope: Dope, archivo: File) {
+  if (
+    archivo.type !== "application/pdf" &&
+    !archivo.name.toLowerCase().endsWith(".pdf")
+  ) {
+    alert("Seleccioná un archivo PDF.")
     return
   }
 
-  window.open(data.signedUrl, "_blank", "noopener,noreferrer")
-}
-
-async function guardarPdf(dope: Dope, archivo: File) {
-  if (archivo.type !== "application/pdf" &&
-      !archivo.name.toLowerCase().endsWith(".pdf")) {
-    alert("Seleccioná un archivo PDF.")
+  if (archivo.size > 3 * 1024 * 1024) {
+    alert("El PDF no puede superar los 3 MB.")
     return
   }
 
   setSubiendoPdf(true)
 
-  let rutaPdf: string | null = null
-
   try {
-    const nombreSeguro = archivo.name
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^a-zA-Z0-9._-]/g, "_")
+    // Subir el nuevo PDF a Google Drive
+    const archivoDrive = await subirPdfDrive(archivo)
+    const referenciaPdf = `drive:${archivoDrive.id}`
 
-    rutaPdf = `dope-${dope.id}/${Date.now()}-${nombreSeguro}`
-
-    const { error: errorSubida } = await supabase.storage
-      .from("preparacion-pdf")
-      .upload(rutaPdf, archivo, {
-        contentType: "application/pdf",
-        upsert: false,
-      })
-
-    if (errorSubida) throw errorSubida
-
+    // Actualizar la referencia en Supabase
     const { error: errorActualizacion } = await supabase
       .from("PreparacionDOPE")
-      .update({ PDF: rutaPdf })
+      .update({ PDF: referenciaPdf })
       .eq("DOPE", dope.id)
 
-    if (errorActualizacion) throw errorActualizacion
+    if (errorActualizacion) {
+      throw errorActualizacion
+    }
 
-    // Actualizar la pantalla sin tener que recargarla
+    // Actualizar la pantalla
     setDopes((actuales) =>
       actuales.map((item) =>
-        item.id === dope.id ? { ...item, pdf: rutaPdf } : item
+        item.id === dope.id
+          ? { ...item, pdf: referenciaPdf }
+          : item
       )
     )
 
     setDopeSeleccionado((actual) =>
       actual?.id === dope.id
-        ? { ...actual, pdf: rutaPdf }
+        ? { ...actual, pdf: referenciaPdf }
         : actual
     )
 
-    // Eliminar la versión anterior solo después de guardar la nueva
-    if (dope.pdf && dope.pdf !== rutaPdf) {
+    // Si el PDF anterior estaba en Supabase Storage,
+    // lo eliminamos después de guardar correctamente el nuevo.
+    if (dope.pdf && !dope.pdf.startsWith("drive:")) {
       const { error: errorEliminar } = await supabase.storage
         .from("preparacion-pdf")
         .remove([dope.pdf])
 
       if (errorEliminar) {
-        console.error("No se pudo eliminar el PDF anterior:", errorEliminar)
+        console.error(
+          "No se pudo eliminar el PDF anterior de Supabase:",
+          errorEliminar
+        )
       }
     }
 
-    alert("PDF guardado correctamente.")
+    alert("PDF guardado correctamente en Google Drive.")
   } catch (error) {
     console.error("Error al guardar el PDF:", error)
-
-    if (rutaPdf) {
-      await supabase.storage
-        .from("preparacion-pdf")
-        .remove([rutaPdf])
-    }
 
     alert(
       `No se pudo guardar el PDF: ${
@@ -551,6 +567,8 @@ async function guardarPdf(dope: Dope, archivo: File) {
     setSubiendoPdf(false)
   }
 }
+
+
 return (
     <>
       <div className="space-y-8">

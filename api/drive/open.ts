@@ -1,0 +1,95 @@
+
+import type { VercelRequest, VercelResponse } from "@vercel/node"
+import { google } from "googleapis"
+import { pipeline } from "node:stream/promises"
+import { obtenerUsuarioAutenticado } from "../../server/drive-auth"
+
+const CARPETA_PREPARACION = "1x8VjwT1ddam_behL6TFFf_avNs2SVJll"
+
+export default async function handler(
+  req: VercelRequest,
+  res: VercelResponse
+) {
+  if (req.method !== "GET") {
+    return res.status(405).json({ error: "Método no permitido." })
+  }
+
+  try {
+    // Verificar sesión
+    const usuario = await obtenerUsuarioAutenticado(req)
+
+    if (!usuario) {
+      return res.status(401).json({ error: "No autorizado." })
+    }
+
+    const fileId = req.query.id
+
+    if (typeof fileId !== "string" || !/^[a-zA-Z0-9_-]+$/.test(fileId)) {
+      return res.status(400).json({ error: "ID de archivo inválido." })
+    }
+
+    // Conectar con Google Drive
+    const credenciales = JSON.parse(
+      process.env.GOOGLE_SERVICE_ACCOUNT_JSON || "{}"
+    )
+
+    const auth = new google.auth.GoogleAuth({
+      credentials: credenciales,
+      scopes: ["https://www.googleapis.com/auth/drive"],
+    })
+
+    const drive = google.drive({
+      version: "v3",
+      auth,
+    })
+
+    // Comprobar que el archivo pertenece a Preparación
+    const { data: metadata } = await drive.files.get({
+      fileId,
+      supportsAllDrives: true,
+      fields: "id,name,mimeType,parents",
+    })
+
+    if (
+      metadata.mimeType !== "application/pdf" ||
+      !metadata.parents?.includes(CARPETA_PREPARACION)
+    ) {
+      return res.status(403).json({
+        error: "No se puede acceder a este archivo.",
+      })
+    }
+
+    // Obtener el contenido del PDF
+    const respuesta = await drive.files.get(
+      {
+        fileId,
+        supportsAllDrives: true,
+        alt: "media",
+      },
+      {
+        responseType: "stream",
+      }
+    )
+
+    const nombre = encodeURIComponent(metadata.name || "documento.pdf")
+
+    res.setHeader("Content-Type", "application/pdf")
+    res.setHeader(
+      "Content-Disposition",
+      `inline; filename*=UTF-8''${nombre}`
+    )
+    res.setHeader("Cache-Control", "private, no-store")
+
+    await pipeline(respuesta.data, res)
+  } catch (error) {
+    console.error("Error al abrir PDF de Google Drive:", error)
+
+    if (!res.headersSent) {
+      return res.status(500).json({
+        error: "No se pudo abrir el archivo.",
+      })
+    }
+
+    res.destroy()
+  }
+}

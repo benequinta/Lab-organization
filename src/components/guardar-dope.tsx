@@ -2,6 +2,7 @@ import { useState } from "react"
 import { ArrowLeft, Snowflake } from "lucide-react"
 
 import { supabase } from "@/lib/supabase"
+import { subirPdfDrive } from "@/lib/drive"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -159,53 +160,53 @@ let mensajeFinal =
   `¡DOPE registrado correctamente! Número de registro: ${dopeId}.`
 
 if (datos.pdf) {
-  const nombreSeguro = datos.pdf.name
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-zA-Z0-9._-]/g, "_")
-
-  const rutaPdf =
-    `dope-${dopeId}/${Date.now()}-${nombreSeguro}`
-
-  // Subir el PDF al bucket
-  const { error: errorSubida } = await supabase.storage
-    .from("preparacion-pdf")
-    .upload(rutaPdf, datos.pdf, {
-      contentType: "application/pdf",
-      upsert: false,
-    })
-
-  if (errorSubida) {
-    console.error("Error al subir el PDF:", errorSubida)
-
+  // Evitar superar el límite de tamaño de las solicitudes de Vercel
+  if (datos.pdf.size > 3 * 1024 * 1024) {
     setMensaje(
-      `El DOPE #${dopeId} se guardó correctamente, pero no se pudo subir el PDF: ${errorSubida.message}`
+      `El DOPE #${dopeId} se guardó correctamente, pero el PDF supera el límite de 3 MB para esta versión de la subida.`
     )
     setErrorGuardado(true)
     return
   }
 
-  // Vincular el archivo con el registro de preparación
-  const { error: errorVinculo } = await supabase
-    .from("PreparacionDOPE")
-    .update({ PDF: rutaPdf })
-    .eq("DOPE", Number(dopeId))
+  try {
+    // Subir el PDF a Google Drive
+    const archivoDrive = await subirPdfDrive(datos.pdf)
 
-  if (errorVinculo) {
-    console.error("Error al vincular el PDF:", errorVinculo)
+    // Guardar el ID de Drive en Supabase
+    // El prefijo drive: permite distinguirlo de los archivos antiguos
+    const referenciaPdf = `drive:${archivoDrive.id}`
 
-    await supabase.storage
-      .from("preparacion-pdf")
-      .remove([rutaPdf])
+    const { error: errorVinculo } = await supabase
+      .from("PreparacionDOPE")
+      .update({ PDF: referenciaPdf })
+      .eq("DOPE", Number(dopeId))
+
+    if (errorVinculo) {
+      console.error("Error al vincular el PDF:", errorVinculo)
+
+      setMensaje(
+        `El DOPE #${dopeId} se guardó y el PDF se subió a Drive, pero no se pudo vincular en Supabase: ${errorVinculo.message}`
+      )
+      setErrorGuardado(true)
+      return
+    }
+
+    mensajeFinal += " PDF adjuntado correctamente en Google Drive."
+  } catch (error) {
+    console.error("Error al subir el PDF a Drive:", error)
+
+    const detalle =
+      error instanceof Error
+        ? error.message
+        : "Error desconocido"
 
     setMensaje(
-      `El DOPE #${dopeId} se guardó, pero no se pudo vincular el PDF: ${errorVinculo.message}`
+      `El DOPE #${dopeId} se guardó correctamente, pero no se pudo subir el PDF a Google Drive: ${detalle}`
     )
     setErrorGuardado(true)
     return
   }
-
-  mensajeFinal += " PDF adjuntado correctamente."
 }
 
 setMensaje(mensajeFinal)

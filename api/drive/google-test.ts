@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node"
 import { google } from "googleapis"
 
-export default function handler(
+export default async function handler(
   req: VercelRequest,
   res: VercelResponse
 ) {
@@ -15,14 +15,24 @@ export default function handler(
       scopes: ["https://www.googleapis.com/auth/drive"],
     })
 
+    const drive = google.drive({
+      version: "v3",
+      auth,
+    })
+
+    const { data } = await drive.files.get({
+      fileId: "1x8VjwT1ddam_behL6TFFf_avNs2SVJll",
+      supportsAllDrives: true,
+      fields: "id,name,mimeType",
+    })
+
     return res.status(200).json({
       funcionando: true,
-      googleAuth: !!auth,
-      tieneClientEmail: !!credenciales.client_email,
-      tienePrivateKey: !!credenciales.private_key,
+      carpeta: data.name,
+      tipo: data.mimeType,
     })
   } catch (error) {
-    console.error("Error al inicializar GoogleAuth:", error)
+    console.error("Error al consultar Google Drive:", error)
 
     return res.status(500).json({
       funcionando: false,

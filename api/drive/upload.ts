@@ -70,7 +70,7 @@ export default async function handler(
       },
       media: {
         mimeType: tipo,
-        body: Readable.from(archivo),
+body: Readable.from([archivo]),
       },
       supportsAllDrives: true,
       fields: "id,name,mimeType,webViewLink",

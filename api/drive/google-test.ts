@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node"
-import { obtenerUsuarioAutenticado } from "./drive-auth"
+import { obtenerUsuarioAutenticado } from "./drive-auth.js"
 
 export default async function handler(
   req: VercelRequest,

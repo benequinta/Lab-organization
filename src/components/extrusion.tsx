@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { AccentLine } from "@/components/accent-line"
+import { subirPdfDrive, abrirPdfDrive } from "@/lib/drive";
+
 
 type Geometria = "flat" | "kidney-shape" | "circular";
 
@@ -228,29 +230,19 @@ for (const dope of todosLosDopes) {
   }, [cargarDatos]);
 
   
-async function subirPDF(extrusionId: number, archivo: File) {
+async function subirPDF(_extrusionId: number, archivo: File) {
   const extension = archivo.name.split(".").pop()?.toLowerCase();
 
   if (extension !== "pdf" || archivo.type !== "application/pdf") {
     throw new Error("El archivo adjunto debe ser un PDF.");
   }
 
-  const ruta = `${extrusionId}/${Date.now()}-${archivo.name.replace(
-    /[^a-zA-Z0-9._-]/g,
-    "_",
-  )}`;
+  const archivoDrive = await subirPdfDrive(archivo, "extrusion");
 
-  const { error: uploadError } = await supabase.storage
-    .from(PDF_BUCKET)
-    .upload(ruta, archivo, {
-      contentType: "application/pdf",
-      upsert: false,
-    });
-
-  if (uploadError) throw uploadError;
-
-  return ruta;
+  return `drive:${archivoDrive.id}`;
 }
+
+
 
 
   async function registrarExtrusion(event: React.FormEvent<HTMLFormElement>) {
@@ -417,28 +409,42 @@ async function subirPDF(extrusionId: number, archivo: File) {
     }
   }
 
-  async function abrirPDF(registro: ExtrusionRegistro) {
-    if (!registro.PDF) return;
+ async function abrirPDF(registro: ExtrusionRegistro) {
+  if (!registro.PDF) return;
 
-    // Si se guardó una URL completa, se abre directamente.
+  try {
+    // Archivos nuevos almacenados en Google Drive
+    if (registro.PDF.startsWith("drive:")) {
+      await abrirPdfDrive(registro.PDF.slice("drive:".length));
+      return;
+    }
+
+    // Archivos antiguos guardados como URL
     if (/^https?:\/\//i.test(registro.PDF)) {
       window.open(registro.PDF, "_blank", "noopener,noreferrer");
       return;
     }
 
+    // Archivos antiguos guardados en Supabase Storage
     const { data, error: pdfError } = await supabase.storage
       .from(PDF_BUCKET)
       .createSignedUrl(registro.PDF, 60);
 
     if (pdfError || !data?.signedUrl) {
-      setError(
-        pdfError?.message ?? "No se pudo generar el enlace para el PDF.",
+      throw new Error(
+        pdfError?.message ?? "No se pudo generar el enlace para el PDF."
       );
-      return;
     }
 
     window.open(data.signedUrl, "_blank", "noopener,noreferrer");
+  } catch (e) {
+    setError(
+      e instanceof Error
+        ? e.message
+        : "No se pudo abrir el PDF."
+    );
   }
+}
 
 
 async function adjuntarPDF(registro: ExtrusionRegistro, archivo: File) {
@@ -600,11 +606,12 @@ async function eliminarExtrusion(registro: ExtrusionRegistro) {
     if (deleteError) throw deleteError;
 
     // Eliminar el archivo del Storage después de borrar el registro.
-    if (
-      typeof rutaPDF === "string" &&
-      rutaPDF &&
-      !/^https?:\/\//i.test(rutaPDF)
-    ) {
+   if (
+  typeof rutaPDF === "string" &&
+  rutaPDF &&
+  !rutaPDF.startsWith("drive:") &&
+  !/^https?:\/\//i.test(rutaPDF)
+) {
       const { error: storageError } = await supabase.storage
         .from(PDF_BUCKET)
         .remove([rutaPDF]);

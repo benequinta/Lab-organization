@@ -7,7 +7,10 @@ import { obtenerUsuarioAutenticado } from "./drive-auth.js"
 const CARPETAS_DRIVE = {
   preparacion: "1x8VjwT1ddam_behL6TFFf_avNs2SVJll",
   documentacion: "1HRRmzgbCTSGdhmxwtQHhQOpWRAgCfNmW",
+  extrusion: "16qLMPndY5tX0VgXU2u8M2CCe0S_-q-ee",
 }
+
+
 export default async function handler(
   req: VercelRequest,
   res: VercelResponse

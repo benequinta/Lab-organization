@@ -7,6 +7,7 @@ import { obtenerUsuarioAutenticado } from "./drive-auth.js"
 const CARPETAS_PERMITIDAS = [
   "1x8VjwT1ddam_behL6TFFf_avNs2SVJll", // Preparación
   "1HRRmzgbCTSGdhmxwtQHhQOpWRAgCfNmW", // Manuales y documentación
+  "16qLMPndY5tX0VgXU2u8M2CCe0S_-q-ee", // Extrusión
 ]
 
 export default async function handler(

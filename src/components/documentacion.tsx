@@ -22,6 +22,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { abrirPdfDrive, subirPdfDrive } from "@/lib/drive"
+
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -241,12 +243,20 @@ nombre: `Extrusión #${fila.id} · ${fila.Geometria ?? "Geometría no especifica
     if (categoria) void cargarContenido(categoria)
   }, [categoria, cargarContenido])
 
-  async function abrirPdf(ruta: string) {
+async function abrirPdf(ruta: string) {
+  // PDFs nuevos: Google Drive
+  if (ruta.startsWith("drive:")) {
+    await abrirPdfDrive(ruta.slice("drive:".length))
+    return
+  }
+
+  // PDFs antiguos: enlaces directos
   if (/^https?:\/\//i.test(ruta)) {
     window.open(ruta, "_blank", "noopener,noreferrer")
     return
   }
 
+  // PDFs antiguos: Supabase Storage
   const buckets = [
     "documentacion-archivos",
     "preparacion-pdf",
@@ -265,7 +275,7 @@ nombre: `Extrusión #${fila.id} · ${fila.Geometria ?? "Geometría no especifica
   }
 
   setError(
-    "No se encontró el PDF en los buckets de documentación, preparación o extrusión. Verificá la ruta guardada en Supabase."
+    "No se encontró el PDF en Google Drive ni en los buckets antiguos de Supabase."
   )
 }
 

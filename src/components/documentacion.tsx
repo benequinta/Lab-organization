@@ -355,15 +355,23 @@ async function eliminarDocumento(doc: Documento) {
 
     if (rpcError) throw rpcError
 
-    if (ruta) {
-      const { error: storageError } = await supabase.storage
-        .from(BUCKET)
-        .remove([ruta])
+  // Solo borrar desde Supabase Storage si es una ruta antigua.
+// Los archivos de Google Drive se conservan.
+if (
+  ruta &&
+  typeof ruta === "string" &&
+  !ruta.startsWith("drive:") &&
+  !/^https?:\/\//i.test(ruta)
+) {
+  const { error: storageError } = await supabase.storage
+    .from(BUCKET)
+    .remove([ruta])
 
-      if (storageError) {
-        throw new Error(`El documento se eliminó de la base de datos, pero no se pudo borrar el PDF: ${storageError.message}`)
-      }
-    }
+  if (storageError) {
+    throw new Error(`El documento se eliminó de la base de datos, pero no se pudo borrar el PDF: ${storageError.message}`)
+  }
+}
+
 
     setMensaje("Documento eliminado correctamente.")
     await cargarContenido(categoria!)
@@ -400,15 +408,24 @@ async function quitarPdfEvento(evento: Evento) {
 
     if (rpcError) throw rpcError
 
-    if (ruta) {
-      const { error: storageError } = await supabase.storage
-        .from(BUCKET)
-        .remove([ruta])
+   // Solo borrar desde Supabase Storage si es una ruta antigua.
+// Los archivos de Google Drive se conservan.
+if (
+  ruta &&
+  typeof ruta === "string" &&
+  !ruta.startsWith("drive:") &&
+  !/^https?:\/\//i.test(ruta)
+) {
+  const { error: storageError } = await supabase.storage
+    .from(BUCKET)
+    .remove([ruta])
 
-      if (storageError) {
-        throw new Error(`Se quitó la referencia al PDF, pero no se pudo borrar el archivo: ${storageError.message}`)
-      }
-    }
+  if (storageError) {
+    throw new Error(`Se quitó la referencia al PDF, pero no se pudo borrar el archivo: ${storageError.message}`)
+  }
+}
+
+
 
     setMensaje("PDF quitado correctamente. El registro de laboratorio se conservó.")
     await cargarContenido(categoria)

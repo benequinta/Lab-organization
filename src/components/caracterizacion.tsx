@@ -232,36 +232,22 @@ const [nuevosAportes, setNuevosAportes] = useState<Aporte[]>([
 
 const [archivosLaser, setArchivosLaser] = useState<File[]>([])
 const [archivosEnsayo, setArchivosEnsayo] = useState<File[]>([])
-
 async function subirArchivos(
   archivos: File[],
-  carpeta: string,
 ): Promise<ArchivoAdjunto[]> {
   const subidos: ArchivoAdjunto[] = []
 
   for (const archivo of archivos) {
-    // Los PDF y las imágenes se guardan en Google Drive
-    if (
-      archivo.type === "application/pdf" ||
-      archivo.type.startsWith("image/")
-    ) {
-      const archivoDrive = await subirArchivoDrive(
-        archivo,
-        "caracterizacion",
-      )
-
-      subidos.push({
-        nombre: archivo.name,
-        ruta: `drive:${archivoDrive.id}`,
-        tipo: archivo.type,
-      })
-
-      continue
-    }
-
-    throw new Error(
-      `Formato de archivo no permitido: ${archivo.name}`,
+    const archivoDrive = await subirArchivoDrive(
+      archivo,
+      "caracterizacion",
     )
+
+    subidos.push({
+      nombre: archivo.name,
+      ruta: `drive:${archivoDrive.id}`,
+      tipo: archivo.type,
+    })
   }
 
   return subidos
@@ -667,10 +653,7 @@ if (!Number.isFinite(Number(duracionPulso)) || Number(duracionPulso) <= 0) {
 
 if (insertError) throw insertError
 
-const archivosSubidos = await subirArchivos(
-  archivosLaser,
-  `laser/${nuevoLaser.id}`,
-)
+const archivosSubidos = await subirArchivos(archivosEnsayo)
 
 const { error: archivosError } = await supabase
   .from("TratamientoLaser")
@@ -741,10 +724,7 @@ Resultados: datosAObjeto(resultadosEnsayo),
 
 if (insertError) throw insertError
 
-const archivosSubidos = await subirArchivos(
-  archivosEnsayo,
-  `ensayo/${nuevoEnsayo.id}`,
-)
+const archivosSubidos = await subirArchivos(archivosLaser)
 
 const { error: archivosError } = await supabase
   .from("EnsayoCaracterizacion")

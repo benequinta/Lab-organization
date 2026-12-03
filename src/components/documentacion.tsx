@@ -291,42 +291,51 @@ async function abrirPdf(ruta: string) {
   }
 
   async function guardarDocumento() {
-    if (!categoria || categoria === "Registros DOPE" || categoria === "Registros Fibras") return
-    if (!nombre.trim() || !archivo) {
-      setError("Ingresá un nombre y seleccioná un PDF.")
-      return
-    }
-    setGuardando(true)
-    setError("")
-    setMensaje("")
-    let ruta: string | null = null
-    try {
-      ruta = await subirArchivo(archivo, categoria.toLowerCase().replaceAll(" ", "-"))
-      const { error: insertError } = await supabase.from("Documentacion").insert({
-        pdf: ruta,
-        Tipo: categoria as CategoriaGeneral,
-        Nombre: nombre.trim(),
-        DOPE: dopeId ? Number(dopeId) : null,
-        Fibra: fibraId ? Number(fibraId) : null,
-        Equipo: equipoId ? Number(equipoId) : null,
-      })
-      if (insertError) throw insertError
-      setNombre("")
-      setArchivo(null)
-      setDopeId("")
-      setFibraId("")
-      setEquipoId("")
-      setMostrarFormulario(false)
-      setMensaje("Documento guardado correctamente.")
-      await cargarContenido(categoria)
-    } catch (e) {
-      // Si falla el INSERT, intentamos borrar el archivo para no dejarlo huérfano.
-      if (ruta) await supabase.storage.from(BUCKET).remove([ruta])
-      setError(e instanceof Error ? e.message : "No se pudo guardar el documento.")
-    } finally {
-      setGuardando(false)
-    }
+  if (!categoria || categoria === "Registros DOPE" || categoria === "Registros Fibras") return
+
+  if (!nombre.trim() || !archivo) {
+    setError("Ingresá un nombre y seleccioná un PDF.")
+    return
   }
+
+  setGuardando(true)
+  setError("")
+  setMensaje("")
+
+  try {
+    // Subir PDF a Google Drive
+    const archivoDrive = await subirPdfDrive(archivo)
+    const referenciaPdf = `drive:${archivoDrive.id}`
+
+    // Guardar referencia en Supabase
+    const { error: insertError } = await supabase.from("Documentacion").insert({
+      pdf: referenciaPdf,
+      Tipo: categoria as CategoriaGeneral,
+      Nombre: nombre.trim(),
+      DOPE: dopeId ? Number(dopeId) : null,
+      Fibra: fibraId ? Number(fibraId) : null,
+      Equipo: equipoId ? Number(equipoId) : null,
+    })
+
+    if (insertError) throw insertError
+
+    setNombre("")
+    setArchivo(null)
+    setDopeId("")
+    setFibraId("")
+    setEquipoId("")
+    setMostrarFormulario(false)
+    setMensaje("Documento guardado correctamente.")
+    await cargarContenido(categoria)
+
+  } catch (e) {
+    setError(e instanceof Error ? e.message : "No se pudo guardar el documento.")
+  } finally {
+    setGuardando(false)
+  }
+}
+
+
 async function eliminarDocumento(doc: Documento) {
   if (!modoAdmin) return
 
@@ -510,8 +519,10 @@ async function quitarPdfEvento(evento: Evento) {
 
       {mostrarFormulario && !esRegistro && (
         <Card>
-          <CardHeader><CardTitle>Agregar documento</CardTitle><CardDescription>El PDF se guardará en el bucket privado de Supabase Storage.</CardDescription></CardHeader>
-          <CardContent className="space-y-5">
+<CardHeader>
+  <CardTitle>Agregar documento</CardTitle>
+  <CardDescription>El PDF se guardará en Google Drive.</CardDescription>
+</CardHeader>          <CardContent className="space-y-5">
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2"><Label htmlFor="doc-nombre">Nombre del documento *</Label><Input id="doc-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Ej. Protocolo de preparación..." /></div>
               <div className="space-y-2"><Label htmlFor="doc-pdf">Archivo PDF *</Label><Input id="doc-pdf" type="file" accept="application/pdf,.pdf" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />{archivo && <p className="text-xs text-muted-foreground">{archivo.name}</p>}</div>

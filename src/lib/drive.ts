@@ -27,12 +27,29 @@ function convertirABase64(buffer: ArrayBuffer): string {
   return btoa(partes.join(""))
 }
 
-export async function subirPdfDrive(
+type CarpetaDrive =
+  | "preparacion"
+  | "documentacion"
+  | "extrusion"
+  | "mantenimiento"
+  | "caracterizacion"
+
+export async function subirArchivoDrive(
   archivo: File,
-  carpeta: "preparacion" | "documentacion" | "extrusion" | "mantenimiento" = "preparacion"
+  carpeta: CarpetaDrive
 ): Promise<ArchivoDrive> {
-  if (archivo.type !== "application/pdf") {
-    throw new Error("El archivo debe ser un PDF.")
+  const tiposPermitidos = [
+    "application/pdf",
+    "image/jpeg",
+    "image/png",
+    "image/gif",
+    "image/webp",
+    "image/bmp",
+    "image/tiff",
+  ]
+
+  if (!tiposPermitidos.includes(archivo.type)) {
+    throw new Error("Formato no permitido. Subí un PDF o una imagen JPG, PNG, GIF, WEBP, BMP o TIFF.")
   }
 
   const { data, error } = await supabase.auth.getSession()
@@ -67,6 +84,18 @@ export async function subirPdfDrive(
 
   return resultado.archivo
 }
+
+export async function subirPdfDrive(
+  archivo: File,
+  carpeta: CarpetaDrive = "preparacion"
+): Promise<ArchivoDrive> {
+  if (archivo.type !== "application/pdf") {
+    throw new Error("Solo se permiten archivos PDF.")
+  }
+
+  return subirArchivoDrive(archivo, carpeta)
+}
+
 
 export async function abrirPdfDrive(fileId: string): Promise<void> {
   // Abrir la pestaña inmediatamente para evitar el bloqueo del navegador

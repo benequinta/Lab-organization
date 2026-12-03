@@ -8,7 +8,9 @@ const CARPETAS_DRIVE = {
   preparacion: "1x8VjwT1ddam_behL6TFFf_avNs2SVJll",
   documentacion: "1HRRmzgbCTSGdhmxwtQHhQOpWRAgCfNmW",
   extrusion: "16qLMPndY5tX0VgXU2u8M2CCe0S_-q-ee",
-mantenimiento: "1AZ19Ka47NkbZnq3icloaiZccV2R2aS3R",
+  mantenimiento: "1AZ19Ka47NkbZnq3icloaiZccV2R2aS3R",
+  caracterizacion: "1GgSbgzUm4vRSP_cXT_Wmz7Ri77UKsJqe",
+
 }
 
 
@@ -42,11 +44,21 @@ const {
       })
     }
 
-    if (tipo !== "application/pdf") {
-      return res.status(400).json({
-        error: "Solo se permiten archivos PDF.",
-      })
-    }
+    const tiposPermitidos = [
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+  "image/bmp",
+  "image/tiff",
+]
+
+if (!tiposPermitidos.includes(tipo)) {
+  return res.status(400).json({
+    error: "Solo se permiten archivos PDF o imágenes JPG, PNG, GIF, WEBP, BMP y TIFF.",
+  })
+}
 
 if (!(carpeta in CARPETAS_DRIVE)) {
   return res.status(400).json({

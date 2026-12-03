@@ -21,6 +21,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { abrirPdfDrive, subirArchivoDrive } from "@/lib/drive"
 
 type Batch = {
   id: number
@@ -239,45 +240,73 @@ async function subirArchivos(
   const subidos: ArchivoAdjunto[] = []
 
   for (const archivo of archivos) {
-    const nombreSeguro = archivo.name.replace(/[^\w.-]+/g, "_")
-    const ruta = `${carpeta}/${Date.now()}-${crypto.randomUUID()}-${nombreSeguro}`
+    // Los PDF y las imágenes se guardan en Google Drive
+    if (
+      archivo.type === "application/pdf" ||
+      archivo.type.startsWith("image/")
+    ) {
+      const archivoDrive = await subirArchivoDrive(
+        archivo,
+        "caracterizacion",
+      )
 
-    const { error } = await supabase.storage
-      .from("caracterizacion-archivos")
-      .upload(ruta, archivo, {
-        contentType: archivo.type,
-        upsert: false,
+      subidos.push({
+        nombre: archivo.name,
+        ruta: `drive:${archivoDrive.id}`,
+        tipo: archivo.type,
       })
 
-    if (error) throw error
+      continue
+    }
 
-    subidos.push({
-      nombre: archivo.name,
-      ruta,
-      tipo: archivo.type,
-    })
+    throw new Error(
+      `Formato de archivo no permitido: ${archivo.name}`,
+    )
   }
 
   return subidos
 }
 
 async function abrirArchivo(ruta: string) {
-  const { data, error } = await supabase.storage
-    .from("caracterizacion-archivos")
-    .createSignedUrl(ruta, 60)
+  try {
+    // Archivos nuevos almacenados en Google Drive
+    if (ruta.startsWith("drive:")) {
+      await abrirPdfDrive(ruta.slice("drive:".length))
+      return
+    }
 
-  if (error) {
-    setError(`No se pudo abrir el archivo: ${error.message}`)
-    return
+    // Archivos que ya tienen una URL externa
+    if (/^https?:\/\//i.test(ruta)) {
+      window.open(ruta, "_blank", "noopener,noreferrer")
+      return
+    }
+
+    // Archivos antiguos guardados en Supabase Storage
+    const { data, error } = await supabase.storage
+      .from("caracterizacion-archivos")
+      .createSignedUrl(ruta, 60)
+
+    if (error || !data?.signedUrl) {
+      throw new Error(
+        error?.message ?? "No se pudo generar el enlace del archivo.",
+      )
+    }
+
+    const enlace = document.createElement("a")
+    enlace.href = data.signedUrl
+    enlace.target = "_blank"
+    enlace.rel = "noopener noreferrer"
+    document.body.appendChild(enlace)
+    enlace.click()
+    enlace.remove()
+
+  } catch (e) {
+    setError(
+      e instanceof Error
+        ? `No se pudo abrir el archivo: ${e.message}`
+        : "No se pudo abrir el archivo.",
+    )
   }
-
-  const enlace = document.createElement("a")
-  enlace.href = data.signedUrl
-  enlace.target = "_blank"
-  enlace.rel = "noopener noreferrer"
-  document.body.appendChild(enlace)
-  enlace.click()
-  enlace.remove()
 }
 
 

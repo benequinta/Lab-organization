@@ -9,7 +9,7 @@ const CARPETAS_PERMITIDAS = [
   "1HRRmzgbCTSGdhmxwtQHhQOpWRAgCfNmW", // Manuales y documentación
   "16qLMPndY5tX0VgXU2u8M2CCe0S_-q-ee", // Extrusión
   "1AZ19Ka47NkbZnq3icloaiZccV2R2aS3R", // Mantenimiento
-
+  "1GgSbgzUm4vRSP_cXT_Wmz7Ri77UKsJqe", // Caracterización
 ]
 
 export default async function handler(
@@ -56,8 +56,18 @@ export default async function handler(
       fields: "id,name,mimeType,parents",
     })
 
-  if (
-  metadata.mimeType !== "application/pdf" ||
+const tiposPermitidos = [
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+  "image/bmp",
+  "image/tiff",
+]
+
+if (
+  !tiposPermitidos.includes(metadata.mimeType || "") ||
   !metadata.parents?.some((carpeta) =>
     CARPETAS_PERMITIDAS.includes(carpeta)
   )
@@ -79,9 +89,9 @@ export default async function handler(
       }
     )
 
-    const nombre = encodeURIComponent(metadata.name || "documento.pdf")
+    const nombre = encodeURIComponent(metadata.name || "archivo")
 
-    res.setHeader("Content-Type", "application/pdf")
+res.setHeader("Content-Type", metadata.mimeType || "application/octet-stream")
     res.setHeader(
       "Content-Disposition",
       `inline; filename*=UTF-8''${nombre}`

@@ -4,8 +4,10 @@ import { google } from "googleapis"
 import { Readable } from "stream"
 import { obtenerUsuarioAutenticado } from "./drive-auth.js"
 
-const CARPETA_PREPARACION = "1x8VjwT1ddam_behL6TFFf_avNs2SVJll"
-
+const CARPETAS_DRIVE = {
+  preparacion: "1x8VjwT1ddam_behL6TFFf_avNs2SVJll",
+  documentacion: "1HRRmzgbCTSGdhmxwtQHhQOpWRAgCfNmW",
+}
 export default async function handler(
   req: VercelRequest,
   res: VercelResponse
@@ -23,7 +25,12 @@ export default async function handler(
     }
 
     // Validar los datos recibidos
-    const { nombre, contenido, tipo } = req.body || {}
+const {
+  nombre,
+  contenido,
+  tipo,
+  carpeta = "preparacion",
+} = req.body || {}
 
     if (!nombre || !contenido || !tipo) {
       return res.status(400).json({
@@ -36,6 +43,16 @@ export default async function handler(
         error: "Solo se permiten archivos PDF.",
       })
     }
+
+if (!(carpeta in CARPETAS_DRIVE)) {
+  return res.status(400).json({
+    error: "Carpeta de destino no válida.",
+  })
+}
+
+const carpetaDestino =
+  CARPETAS_DRIVE[carpeta as keyof typeof CARPETAS_DRIVE]
+  
 
     // Decodificar el archivo recibido en Base64
     const archivo = Buffer.from(contenido, "base64")
@@ -66,7 +83,7 @@ export default async function handler(
       requestBody: {
         name: nombre,
         mimeType: tipo,
-        parents: [CARPETA_PREPARACION],
+        parents: [carpetaDestino],
       },
       media: {
         mimeType: tipo,

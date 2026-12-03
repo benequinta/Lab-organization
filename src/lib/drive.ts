@@ -28,7 +28,8 @@ function convertirABase64(buffer: ArrayBuffer): string {
 }
 
 export async function subirPdfDrive(
-  archivo: File
+  archivo: File,
+  carpeta: "preparacion" | "documentacion" = "preparacion"
 ): Promise<ArchivoDrive> {
   if (archivo.type !== "application/pdf") {
     throw new Error("El archivo debe ser un PDF.")
@@ -52,6 +53,7 @@ export async function subirPdfDrive(
       nombre: archivo.name,
       contenido,
       tipo: archivo.type,
+      carpeta,
     }),
   })
 

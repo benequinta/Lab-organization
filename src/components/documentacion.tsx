@@ -304,7 +304,7 @@ async function abrirPdf(ruta: string) {
 
   try {
     // Subir PDF a Google Drive
-    const archivoDrive = await subirPdfDrive(archivo)
+const archivoDrive = await subirPdfDrive(archivo, "documentacion")
     const referenciaPdf = `drive:${archivoDrive.id}`
 
     // Guardar referencia en Supabase

@@ -4,7 +4,10 @@ import { google } from "googleapis"
 import { pipeline } from "node:stream/promises"
 import { obtenerUsuarioAutenticado } from "./drive-auth.js"
 
-const CARPETA_PREPARACION = "1x8VjwT1ddam_behL6TFFf_avNs2SVJll"
+const CARPETAS_PERMITIDAS = [
+  "1x8VjwT1ddam_behL6TFFf_avNs2SVJll", // Preparación
+  "1HRRmzgbCTSGdhmxwtQHhQOpWRAgCfNmW", // Manuales y documentación
+]
 
 export default async function handler(
   req: VercelRequest,
@@ -50,14 +53,16 @@ export default async function handler(
       fields: "id,name,mimeType,parents",
     })
 
-    if (
-      metadata.mimeType !== "application/pdf" ||
-      !metadata.parents?.includes(CARPETA_PREPARACION)
-    ) {
-      return res.status(403).json({
-        error: "No se puede acceder a este archivo.",
-      })
-    }
+  if (
+  metadata.mimeType !== "application/pdf" ||
+  !metadata.parents?.some((carpeta) =>
+    CARPETAS_PERMITIDAS.includes(carpeta)
+  )
+) {
+  return res.status(403).json({
+    error: "No se puede acceder a este archivo.",
+  })
+}
 
     // Obtener el contenido del PDF
     const respuesta = await drive.files.get(

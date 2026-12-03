@@ -9,6 +9,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { abrirPdfDrive, subirPdfDrive } from "@/lib/drive"
+
 
 type Equipo = {
   id: number
@@ -96,15 +98,22 @@ const [quitarManual, setQuitarManual] = useState(false)
 
     const registros = await Promise.all((data ?? []).map(async (r) => {
       let pdfUrl: string | null = null
-      if (r.PDF) {
-        if (r.PDF.startsWith("https://") || r.PDF.startsWith("http://")) {
-          pdfUrl = r.PDF
-        } else {
-          const { data: urlData } = await supabase.storage
-            .from(BUCKET_PDF).createSignedUrl(r.PDF, 3600)
-          pdfUrl = urlData?.signedUrl ?? null
-        }
-      }
+if (r.PDF) {
+  if (
+    r.PDF.startsWith("drive:") ||
+    r.PDF.startsWith("https://") ||
+    r.PDF.startsWith("http://")
+  ) {
+    pdfUrl = r.PDF
+  } else {
+    const { data: urlData } = await supabase.storage
+      .from(BUCKET_PDF)
+      .createSignedUrl(r.PDF, 3600)
+
+    pdfUrl = urlData?.signedUrl ?? null
+  }
+}
+
       return {
         id: Number(r.id),
         fecha: r.Fecha,
@@ -143,20 +152,12 @@ async function guardarEquipo() {
       archivosSubidos.push(rutaFoto)
     }
 
-    if (manualArchivo) {
-      validarArchivo(manualArchivo, "pdf")
-      rutaManual = `manuales/${Date.now()}-${nombreSeguro(manualArchivo.name)}`
+if (manualArchivo) {
+  validarArchivo(manualArchivo, "pdf")
 
-      const { error: errorManual } = await supabase.storage
-        .from(BUCKET_EQUIPOS)
-        .upload(rutaManual, manualArchivo, {
-          contentType: "application/pdf",
-          upsert: false,
-        })
-
-      if (errorManual) throw new Error(`No se pudo subir el manual: ${errorManual.message}`)
-      archivosSubidos.push(rutaManual)
-    }
+  const archivoDrive = await subirPdfDrive(manualArchivo, "mantenimiento")
+  rutaManual = `drive:${archivoDrive.id}`
+}
 
     if (quitarFoto) rutaFoto = null
     if (quitarManual) rutaManual = null
@@ -192,11 +193,15 @@ async function guardarEquipo() {
         prev?.id === equipoActualizado.id ? equipoActualizado : prev
       )
 
-      const rutasAnteriores = (archivosAnteriores ?? []).filter(
-        (ruta: string | null) =>
-          ruta && ruta !== rutaFoto && ruta !== rutaManual &&
-          !ruta.startsWith("http://") && !ruta.startsWith("https://")
-      )
+     const rutasAnteriores = (archivosAnteriores ?? []).filter(
+  (ruta: string | null) =>
+    ruta &&
+    ruta !== rutaFoto &&
+    ruta !== rutaManual &&
+    !ruta.startsWith("http://") &&
+    !ruta.startsWith("https://") &&
+    !ruta.startsWith("drive:")
+)
 
       if (rutasAnteriores.length) {
         const { error: errorStorage } = await supabase.storage
@@ -286,12 +291,13 @@ async function eliminarEquipo(equipo: Equipo) {
 
     setEquipos((prev) => prev.filter((e) => e.id !== equipo.id))
 
-    const rutas = (archivosAnteriores ?? []).filter(
-      (ruta: string | null) =>
-        ruta &&
-        !ruta.startsWith("http://") &&
-        !ruta.startsWith("https://")
-    )
+const rutas = (archivosAnteriores ?? []).filter(
+  (ruta: string | null) =>
+    ruta &&
+    !ruta.startsWith("http://") &&
+    !ruta.startsWith("https://") &&
+    !ruta.startsWith("drive:")
+)
 
     if (rutas.length > 0) {
       const { error: errorStorage } = await supabase.storage
@@ -329,16 +335,12 @@ async function eliminarEquipo(equipo: Equipo) {
     setError(null)
     let rutaPDF: string | null = null
     try {
-      if (archivoPDF) {
-        const nombreSeguro = archivoPDF.name.normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .replace(/[^a-zA-Z0-9._-]/g, "_")
-        rutaPDF = `${Date.now()}-${nombreSeguro}`
-        const { error: errSubida } = await supabase.storage.from(BUCKET_PDF).upload(rutaPDF, archivoPDF, {
-          contentType: "application/pdf", upsert: false,
-        })
-        if (errSubida) throw new Error(`No se pudo subir el PDF: ${errSubida.message}`)
-      }
+     if (archivoPDF) {
+  validarArchivo(archivoPDF, "pdf")
+
+  const archivoDrive = await subirPdfDrive(archivoPDF, "mantenimiento")
+  rutaPDF = `drive:${archivoDrive.id}`
+}
 
       const { error: errInsert } = await supabase.from("Mantenimiento_Maquina").insert({
         Fecha: fecha,
@@ -347,8 +349,13 @@ async function eliminarEquipo(equipo: Equipo) {
         Equipo: equipoSeleccionado.id,
       })
       if (errInsert) {
-        if (rutaPDF) await supabase.storage.from(BUCKET_PDF).remove([rutaPDF])
-        throw new Error(`No se pudo guardar el mantenimiento: ${errInsert.message}`)
+if (
+  rutaPDF &&
+  !rutaPDF.startsWith("drive:") &&
+  !/^https?:\/\//i.test(rutaPDF)
+) {
+  await supabase.storage.from(BUCKET_PDF).remove([rutaPDF])
+}        throw new Error(`No se pudo guardar el mantenimiento: ${errInsert.message}`)
       }
 
       setDialogMantenimiento(false)
@@ -388,12 +395,32 @@ async function eliminarEquipo(equipo: Equipo) {
 
           {error && <div className="rounded-lg border border-destructive/30 p-4 text-sm text-destructive">{error}</div>}
 
-          {(equipoSeleccionado.foto || equipoSeleccionado.manual) && (
-            <Card><CardContent className="flex flex-col gap-5 p-5 sm:flex-row">
-              {equipoSeleccionado.foto && <img src={equipoSeleccionado.foto} alt={`Foto de ${equipoSeleccionado.nombre}`} className="max-h-56 w-full rounded-lg border object-contain sm:w-64" />}
-              {equipoSeleccionado.manual && <a href={equipoSeleccionado.manual} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-primary underline underline-offset-4">Abrir manual del equipo</a>}
-            </CardContent></Card>
-          )}
+{(equipoSeleccionado.foto || equipoSeleccionado.manual) && (
+  <Card>
+    <CardContent className="flex flex-col gap-5 p-5 sm:flex-row">
+      {equipoSeleccionado.foto && (
+        <img
+          src={equipoSeleccionado.foto}
+          alt={`Foto de ${equipoSeleccionado.nombre}`}
+          className="max-h-56 w-full rounded-lg border object-contain sm:w-64"
+        />
+      )}
+
+      {equipoSeleccionado.manual && (
+        <Button
+          variant="outline"
+          onClick={() =>
+            void abrirPdf(equipoSeleccionado.manual!, BUCKET_EQUIPOS)
+          }
+        >
+          <FileText className="mr-2 h-4 w-4" />
+          Abrir manual del equipo
+        </Button>
+      )}
+    </CardContent>
+  </Card>
+)}
+
 
           <div className="grid gap-4 md:grid-cols-2">
             <Card><CardHeader><CardDescription>Mantenimientos registrados</CardDescription><CardTitle className="text-3xl">{mantenimientos.length}</CardTitle></CardHeader></Card>
@@ -409,7 +436,11 @@ async function eliminarEquipo(equipo: Equipo) {
                   <p className="font-medium">Todavía no hay mantenimientos registrados</p>
                   <p className="mt-1 text-sm text-muted-foreground">Registrá el primero usando el botón de arriba.</p>
                 </CardContent></Card>
-              ) : <div className="space-y-4">{mantenimientos.map((m) => <MantenimientoCard key={m.id} mantenimiento={m} />)}</div>}
+              ) : <div className="space-y-4">{mantenimientos.map((m) => <MantenimientoCard
+  key={m.id}
+  mantenimiento={m}
+  onAbrirPdf={(ruta) => void abrirPdf(ruta, BUCKET_PDF)}
+/>)}</div>}
           </div>
         </div>
       ) : (
@@ -544,18 +575,31 @@ async function eliminarEquipo(equipo: Equipo) {
 <div className="space-y-2">
   <Label htmlFor="manual-equipo">Manual del equipo en PDF</Label>
 
-  {equipoEditando?.manual && !quitarManual && !manualArchivo && (
-    <div className="space-y-2">
-      <a href={equipoEditando.manual} target="_blank" rel="noopener noreferrer"
-        className="text-sm text-primary underline">
-        Abrir manual actual
-      </a>
-      <Button type="button" variant="outline" size="sm"
-        onClick={() => setQuitarManual(true)}>
-        Quitar manual actual
-      </Button>
-    </div>
-  )}
+{equipoEditando?.manual && !quitarManual && !manualArchivo && (
+  <div className="space-y-2">
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={() =>
+        void abrirPdf(equipoEditando.manual!, BUCKET_EQUIPOS)
+      }
+    >
+      <FileText className="mr-2 h-4 w-4" />
+      Abrir manual actual
+    </Button>
+
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={() => setQuitarManual(true)}
+    >
+      Quitar manual actual
+    </Button>
+  </div>
+)}
+
 
   <Input id="manual-equipo" type="file" accept="application/pdf,.pdf"
     disabled={guardando}
@@ -624,10 +668,43 @@ async function eliminarEquipo(equipo: Equipo) {
       </Dialog>
     </>
   )
+
+
+  async function abrirPdf(ruta: string, bucket: string) {
+  try {
+    if (ruta.startsWith("drive:")) {
+      await abrirPdfDrive(ruta.slice("drive:".length))
+      return
+    }
+
+    if (/^https?:\/\//i.test(ruta)) {
+      window.open(ruta, "_blank", "noopener,noreferrer")
+      return
+    }
+
+    const { data, error } = await supabase.storage
+      .from(bucket)
+      .createSignedUrl(ruta, 3600)
+
+    if (error || !data?.signedUrl) {
+      throw new Error("No se pudo generar el enlace del PDF.")
+    }
+
+    window.open(data.signedUrl, "_blank", "noopener,noreferrer")
+  } catch (e) {
+    setError(e instanceof Error ? e.message : "No se pudo abrir el PDF.")
+  }
+}
 }
 
-function MantenimientoCard({ mantenimiento }: { mantenimiento: MantenimientoRegistro }) {
-  return (
+function MantenimientoCard({
+  mantenimiento,
+  onAbrirPdf,
+}: {
+  mantenimiento: MantenimientoRegistro
+  onAbrirPdf: (ruta: string) => void
+}) {
+    return (
     <Card>
       <CardHeader><div className="flex items-start gap-4">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted"><Wrench className="h-5 w-5" /></div>
@@ -635,7 +712,16 @@ function MantenimientoCard({ mantenimiento }: { mantenimiento: MantenimientoRegi
       </div></CardHeader>
       <CardContent className="space-y-4">
         <div><p className="text-sm font-medium">Descripción</p><p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">{mantenimiento.descripcion || "Sin descripción"}</p></div>
-        {mantenimiento.pdfUrl && <a href={mantenimiento.pdfUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm font-medium text-primary underline underline-offset-4"><FileText className="h-4 w-4" />Ver PDF del mantenimiento</a>}
+{mantenimiento.pdfUrl && (
+  <Button
+    variant="outline"
+    size="sm"
+    onClick={() => onAbrirPdf(mantenimiento.pdfUrl!)}
+  >
+    <FileText className="h-4 w-4 mr-2" />
+    Ver PDF del mantenimiento
+  </Button>
+)}
       </CardContent>
     </Card>
   )
@@ -645,6 +731,8 @@ async function obtenerUrlArchivoEquipo(ruta: string | null): Promise<string | nu
   if (!ruta) return null
   // Compatibilidad con registros anteriores que guardaban una URL completa.
   if (ruta.startsWith("https://") || ruta.startsWith("http://")) return ruta
+    if (ruta.startsWith("drive:")) return ruta
+
   const { data, error } = await supabase.storage.from(BUCKET_EQUIPOS).createSignedUrl(ruta, 3600)
   if (error) {
     console.error("No se pudo generar la URL del archivo del equipo:", error.message)
@@ -673,3 +761,4 @@ function formatearFecha(fecha: string) {
   const [año, mes, dia] = fecha.split("-")
   return `${dia}/${mes}/${año}`
 }
+

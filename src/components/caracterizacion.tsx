@@ -653,7 +653,7 @@ if (!Number.isFinite(Number(duracionPulso)) || Number(duracionPulso) <= 0) {
 
 if (insertError) throw insertError
 
-const archivosSubidos = await subirArchivos(archivosEnsayo)
+const archivosSubidos = await subirArchivos(archivosLaser)
 
 const { error: archivosError } = await supabase
   .from("TratamientoLaser")
@@ -724,7 +724,7 @@ Resultados: datosAObjeto(resultadosEnsayo),
 
 if (insertError) throw insertError
 
-const archivosSubidos = await subirArchivos(archivosLaser)
+const archivosSubidos = await subirArchivos(archivosEnsayo)
 
 const { error: archivosError } = await supabase
   .from("EnsayoCaracterizacion")
